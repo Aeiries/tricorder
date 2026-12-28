@@ -157,6 +157,7 @@
       <div class="ro"><label>Conditions</label><div class="val" id="luxDesc" style="font-size:15px; padding-top:5px;">—</div></div>
     </div>
     <div class="status" id="luxStatus">Sensor standby. Reference: moonlight ~0.1 lux • living room ~50 • office ~500 • daylight 10,000+.</div>
+    <div class="btnrow"><button class="lilac" id="btnLuxCam" style="display:none">Use Camera Estimate</button></div>
   </div>
 </section>
 
@@ -333,25 +334,78 @@ function luxWords(l){
   if(l < 10000) return "Overcast day";
   return "Full daylight";
 }
+var luxGotReading = false;
+function luxFallback(why){
+  var st = $("luxStatus");
+  $("btnLuxCam").style.display = "";
+  st.innerHTML = "<b>True sensor not reporting.</b> " + why +
+    " The camera estimate below reads the scene brightness instead — approximate, but live." +
+    " For the real sensor you can also try: chrome://flags → enable “Generic Sensor Extra Classes” → Relaunch Chrome.";
+}
 function startLux(){
   var st = $("luxStatus");
+  luxGotReading = false;
   if(!("AmbientLightSensor" in window)){
-    st.innerHTML = "<b>Not exposed:</b> Chrome is not offering the light sensor on this device/build. The sensor exists — the browser gate is closed.";
+    luxFallback("Chrome is not exposing the light sensor on this build — the hardware is there, the browser gate is closed.");
     return;
   }
   try{
     var als = new AmbientLightSensor();
     als.addEventListener("reading", function(){
+      luxGotReading = true;
       var l = als.illuminance || 0;
       $("luxVal").innerHTML = Math.round(l) + " <small>lux</small>";
       $("luxDesc").textContent = luxWords(l);
     });
     als.addEventListener("error", function(e){
-      st.innerHTML = "<b>Light sensor blocked:</b> " + (e.error && e.error.name ? e.error.name : "error");
+      if(!luxGotReading) luxFallback("The sensor errored: " + (e.error && e.error.name ? e.error.name : "unknown") + ".");
     });
     als.start();
-    st.textContent = "Light sensor live.";
-  }catch(e){ st.innerHTML = "<b>Light sensor failed to start.</b>"; }
+    st.textContent = "Light sensor starting…";
+    setTimeout(function(){
+      if(!luxGotReading) luxFallback("The sensor started but never sent a reading.");
+      else st.textContent = "Light sensor live.";
+    }, 2500);
+  }catch(e){ luxFallback("The sensor failed to start."); }
+}
+
+/* Camera-based light estimate (fallback when the true sensor is gated off) */
+var luxCamStream = null, luxCamTimer = null;
+$("btnLuxCam").addEventListener("click", function(){
+  blip();
+  if(luxCamStream){ stopLuxCam(); return; }
+  var st = $("luxStatus");
+  if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){
+    st.innerHTML = "<b>Camera API unavailable in this browser.</b>"; return;
+  }
+  navigator.mediaDevices.getUserMedia({video: {facingMode: "environment"}}).then(function(stream){
+    luxCamStream = stream;
+    var v = document.createElement("video");
+    v.playsInline = true; v.muted = true; v.srcObject = stream; v.play();
+    var cv = document.createElement("canvas"); cv.width = 32; cv.height = 24;
+    var cx = cv.getContext("2d", {willReadFrequently: true});
+    $("btnLuxCam").textContent = "Stop Camera Estimate";
+    st.innerHTML = "<b>Camera estimate mode</b> — approximate and uncalibrated; auto-exposure shifts it, so read it as a guide. Point the back of the phone toward the light you want to measure.";
+    luxCamTimer = setInterval(function(){
+      try{
+        cx.drawImage(v, 0, 0, 32, 24);
+        var d = cx.getImageData(0, 0, 32, 24).data, sum = 0, n = 0;
+        for(var i = 0; i < d.length; i += 4){ sum += 0.2126*d[i] + 0.7152*d[i+1] + 0.0722*d[i+2]; n++; }
+        var y = sum / n / 255;
+        var est = Math.round(Math.pow(y, 2) * 900);
+        $("luxVal").innerHTML = "~" + est + " <small>lux est.</small>";
+        $("luxDesc").textContent = luxWords(est);
+      }catch(e){/* frame not ready yet */}
+    }, 600);
+  }).catch(function(){
+    st.innerHTML = "<b>Camera permission declined</b> — the estimate needs the camera. Note: it also can't run while the Visual Scan viewfinder holds the camera.";
+  });
+});
+function stopLuxCam(){
+  if(luxCamTimer){ clearInterval(luxCamTimer); luxCamTimer = null; }
+  if(luxCamStream){ luxCamStream.getTracks().forEach(function(t){ t.stop(); }); luxCamStream = null; }
+  $("btnLuxCam").textContent = "Use Camera Estimate";
+  $("luxStatus").textContent = "Camera estimate stopped.";
 }
 
 /* ---------- motion / orientation ---------- */
