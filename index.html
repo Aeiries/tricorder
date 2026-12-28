@@ -298,7 +298,19 @@ $("btnScan").addEventListener("click", function(){
 function startMag(){
   var st = $("magStatus");
   if(!("Magnetometer" in window)){
-    st.innerHTML = "<b>Not available:</b> this browser does not expose the magnetometer. Chrome on Android normally does — check the site is on HTTPS.";
+    // Fallback: live magnetic heading from deviceorientationabsolute (no Generic Sensor needed)
+    var gotAbs = false;
+    window.addEventListener("deviceorientationabsolute", function(ev){
+      if(ev.alpha === null || ev.alpha === undefined) return;
+      gotAbs = true;
+      var h = 360 - ev.alpha; if(h >= 360) h -= 360;
+      $("magHead").textContent = h.toFixed(0) + "°";
+    });
+    setTimeout(function(){
+      st.innerHTML = "<b>Field strength unavailable:</b> Chrome keeps the magnetometer behind a flag on this build, so µT readings can't be reached" +
+        (gotAbs ? " — the heading above is live from the compass sensor instead." : ".") +
+        " To unlock full EM readings: chrome://flags → enable <b>Generic Sensor Extra Classes</b> → Relaunch. That same flag also unlocks the true light sensor.";
+    }, 1200);
     return;
   }
   try{
@@ -445,7 +457,11 @@ function startMic(){
   }
   navigator.mediaDevices.getUserMedia({audio: true}).then(function(stream){
     micStream = stream;
-    var ac = actx || (actx = new (window.AudioContext||window.webkitAudioContext)());
+    var ac = new (window.AudioContext||window.webkitAudioContext)();
+    if(ac.resume) ac.resume();
+    document.addEventListener("pointerdown", function(){ if(ac.state === "suspended" && ac.resume) ac.resume(); });
+    var heard = false;
+    window.__micHeard = function(){ return heard; };
     var src = ac.createMediaStreamSource(stream);
     var an = ac.createAnalyser();
     an.fftSize = 2048;
@@ -454,6 +470,13 @@ function startMic(){
     var cv = $("specCanvas"), cx = cv.getContext("2d");
     var colors = ["#9999FF","#CC99CC","#FF9900","#FFCC99","#FF6666"];
     st.textContent = "Microphone live. Nothing is recorded or sent anywhere — analysis happens on this device.";
+    setTimeout(function(){
+      if(ac.state !== "running"){
+        st.innerHTML = "<b>Audio engine is paused</b> (state: " + ac.state + "). Tap anywhere on the screen to start it — Chrome holds audio until it sees a tap.";
+      } else if(!heard){
+        st.innerHTML = "<b>Mic is live but receiving silence.</b> Check that no other app is holding the microphone and that Chrome's mic permission for this site is on, then re-run Initiate Scan.";
+      }
+    }, 3000);
     (function draw(){
       requestAnimationFrame(draw);
       an.getByteFrequencyData(buf);
@@ -464,6 +487,7 @@ function startMic(){
       $("dbVal").innerHTML = db + " <small>dB</small>";
       var maxI = 0, maxV = 0;
       for(var j=0;j<buf.length;j++){ if(buf[j] > maxV){ maxV = buf[j]; maxI = j; } }
+      if(maxV > 0) heard = true;
       var hz = Math.round(maxI * ac.sampleRate / an.fftSize);
       $("freqVal").innerHTML = hz + " <small>Hz</small>";
       cx.fillStyle = "#000"; cx.fillRect(0,0,cv.width,cv.height);
