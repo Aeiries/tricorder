@@ -55,6 +55,7 @@
   .status{font-size:11px; color:var(--blue); margin-top:8px; min-height:14px; text-transform:none; letter-spacing:.03em;}
   .status b{color:var(--yellow); font-weight:700;}
   canvas.spec{width:100%; height:64px; display:block; background:#000; border-radius:6px; margin-top:8px;}
+  canvas.spec.wave{height:76px;}
   .meterwrap{background:#1a1a1a; border-radius:7px; height:14px; overflow:hidden; margin-top:8px;}
   .meter{height:100%; width:0%; background:linear-gradient(90deg,var(--peri),var(--orange),var(--red)); transition:width .12s linear;}
 
@@ -204,6 +205,25 @@
       <button class="ghost" id="btnCamStop" disabled>Close</button>
     </div>
     <div class="status" id="camStatus">Viewfinder closed.</div>
+  </div>
+</section>
+
+<!-- MEDICAL -->
+<section class="panel">
+  <div class="panel-head"><div class="ph-tab" style="background:#FF9999">Medical — Pulse</div><div class="ph-line" style="background:#FF9999"></div></div>
+  <div class="panel-body">
+    <div class="readouts">
+      <div class="ro"><label>Heart Rate (camera)</label><div class="val" id="ppgBpm">-- <small>BPM</small></div></div>
+      <div class="ro"><label>Method</label><div class="val" style="font-size:15px; padding-top:5px;">Photoplethysmography</div></div>
+    </div>
+    <div class="camwrap" id="ppgWrap">
+      <video id="ppgVideo" autoplay playsinline muted></video>
+      <div class="camtag">● PULSE SCAN — FINGERTIP ON LENS</div>
+    </div>
+    <canvas class="spec wave" id="ppgWave" width="520" height="76"></canvas>
+    <div class="btnrow"><button id="btnPpg" style="background:#FF9999">Start Pulse Scan</button></div>
+    <div class="status" id="ppgStatus">Press your fingertip over the rear camera and flash, then start the scan and hold still for about 15 seconds.</div>
+    <div class="note">Estimate only — not a medical device. Your Galaxy Watch8 measures heart rate properly; this is the tricorder version of the same trick.</div>
   </div>
 </section>
 
@@ -553,6 +573,117 @@ $$("btnCamStop").addEventListener("click", function(){
   this.disabled = true;
   $$("camStatus").textContent = "Viewfinder closed.";
 });
+
+/* ---------- medical: camera pulse (PPG) ---------- */
+var ppgStream = null, ppgRAF = null, ppgSamples = [], ppgBeats = [], ppgStart = 0, ppgLastPeak = 0;
+function drawWave(wx, wave){
+  wx.fillStyle = "#000"; wx.fillRect(0, 0, wave.width, wave.height);
+  wx.strokeStyle = "#333"; wx.beginPath();
+  wx.moveTo(0, wave.height/2); wx.lineTo(wave.width, wave.height/2); wx.stroke();
+  var now = performance.now();
+  var pts = ppgSamples.filter(function(s){ return now - s.t <= 6000 && s.sig !== undefined; });
+  if(pts.length < 2) return;
+  var maxAbs = 0.5;
+  pts.forEach(function(s){ if(Math.abs(s.sig) > maxAbs) maxAbs = Math.abs(s.sig); });
+  wx.strokeStyle = "#FF9999"; wx.lineWidth = 2; wx.beginPath();
+  pts.forEach(function(s, i){
+    var x = (1 - (now - s.t)/6000) * wave.width;
+    var y = wave.height/2 - (s.sig / maxAbs) * (wave.height/2 - 6);
+    if(i === 0) wx.moveTo(x, y); else wx.lineTo(x, y);
+  });
+  wx.stroke(); wx.lineWidth = 1;
+}
+function stopPpg(msg){
+  if(ppgRAF) cancelAnimationFrame(ppgRAF);
+  ppgRAF = null;
+  if(ppgStream){ ppgStream.getTracks().forEach(function(t){ t.stop(); }); ppgStream = null; }
+  $$("ppgWrap").classList.remove("on");
+  $$("btnPpg").textContent = "Start Pulse Scan";
+  if(msg) $$("ppgStatus").innerHTML = msg;
+}
+$$("btnPpg").addEventListener("click", function(){
+  blip();
+  if(ppgStream){ stopPpg("Pulse scan stopped. The last reading stays above — scan again any time."); return; }
+  var st = $$("ppgStatus");
+  if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){
+    st.innerHTML = "<b>Camera API unavailable in this browser.</b>"; return;
+  }
+  navigator.mediaDevices.getUserMedia({video: {facingMode: "environment"}}).then(function(stream){
+    ppgStream = stream;
+    var track = stream.getVideoTracks()[0];
+    if(track && track.applyConstraints){
+      try{ track.applyConstraints({advanced: [{torch: true}]}).catch(function(){}); }catch(e){}
+    }
+    var v = $$("ppgVideo");
+    v.srcObject = stream;
+    $$("ppgWrap").classList.add("on");
+    $$("btnPpg").textContent = "Stop Pulse Scan";
+    $$("ppgBpm").innerHTML = "-- <small>BPM</small>";
+    st.innerHTML = "<b>Cover the rear camera lens completely with your fingertip</b> — flash too — and hold still. Reading takes about 15 seconds.";
+    ppgSamples = []; ppgBeats = []; ppgLastPeak = 0; ppgStart = Date.now();
+    scanSound();
+    ppgLoop();
+  }).catch(function(){
+    st.innerHTML = "<b>Camera permission declined</b> — or another panel is holding the camera. Close the viewfinder and the light camera-estimate first.";
+  });
+});
+function ppgLoop(){
+  var v = $$("ppgVideo");
+  var cv = document.createElement("canvas"); cv.width = 40; cv.height = 30;
+  var cx = cv.getContext("2d", {willReadFrequently: true});
+  var wave = $$("ppgWave"), wx = wave.getContext("2d");
+  function frame(){
+    if(!ppgStream) return;
+    ppgRAF = requestAnimationFrame(frame);
+    if(Date.now() - ppgStart > 45000){ stopPpg("<b>Scan complete.</b> The reading above is the estimate — scan again any time."); return; }
+    if(v.readyState < 2) return;
+    try{ cx.drawImage(v, 0, 0, 40, 30); }catch(e){ return; }
+    var d = cx.getImageData(0, 0, 40, 30).data, rSum = 0, n = 0;
+    for(var i = 0; i < d.length; i += 4){ rSum += d[i]; n++; }
+    var rMean = rSum / n;
+    var now = performance.now();
+    var st = $$("ppgStatus");
+    if(rMean < 25){
+      $$("ppgBpm").innerHTML = "-- <small>BPM</small>";
+      st.innerHTML = "<b>No finger detected</b> — cover the lens and the flash completely with your fingertip.";
+      ppgSamples = [];
+      drawWave(wx, wave);
+      return;
+    }
+    ppgSamples.push({t: now, v: rMean});
+    while(ppgSamples.length && now - ppgSamples[0].t > 12000) ppgSamples.shift();
+    var win = ppgSamples.filter(function(s){ return now - s.t <= 1000; });
+    var avg = win.reduce(function(a, s){ return a + s.v; }, 0) / (win.length || 1);
+    var cur = ppgSamples[ppgSamples.length - 1];
+    cur.sig = rMean - avg;
+    // adaptive threshold from the last 4 seconds of signal
+    var recent = ppgSamples.filter(function(s){ return now - s.t <= 4000 && s.sig !== undefined; });
+    var rMax = 0;
+    recent.forEach(function(s){ if(s.sig > rMax) rMax = s.sig; });
+    var thresh = Math.max(0.3, rMax * 0.55);
+    var prev = ppgSamples[ppgSamples.length - 2], prevPrev = ppgSamples[ppgSamples.length - 3];
+    if(prev && prevPrev && prev.sig !== undefined && prevPrev.sig !== undefined){
+      if(prev.sig > prevPrev.sig && prev.sig >= cur.sig && prev.sig > thresh){
+        if(now - ppgLastPeak > 330){
+          if(ppgLastPeak) ppgBeats.push(now - ppgLastPeak);
+          ppgLastPeak = now;
+          if(ppgBeats.length > 8) ppgBeats.shift();
+        }
+      }
+    }
+    if(ppgBeats.length >= 3){
+      var sorted = ppgBeats.slice().sort(function(a, b){ return a - b; });
+      var med = sorted[Math.floor(sorted.length/2)];
+      var bpm = Math.round(60000 / med);
+      if(bpm >= 35 && bpm <= 210){
+        $$("ppgBpm").innerHTML = bpm + " <small>BPM</small>";
+        st.innerHTML = "<b>Reading…</b> hold still, fingertip flat over the lens.";
+      }
+    }
+    drawWave(wx, wave);
+  }
+  frame();
+}
 
 /* ---------- NFC ---------- */
 $$("btnNfc").addEventListener("click", function(){
