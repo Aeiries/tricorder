@@ -575,7 +575,7 @@ $$("btnCamStop").addEventListener("click", function(){
 });
 
 /* ---------- medical: camera pulse (PPG) ---------- */
-var ppgStream = null, ppgRAF = null, ppgSamples = [], ppgBeats = [], ppgStart = 0, ppgLastPeak = 0;
+var ppgStream = null, ppgRAF = null, ppgSamples = [], ppgBeats = [], ppgStart = 0, ppgLastPeak = 0, ppgLastFft = 0, ppgFftBpm = null;
 function drawWave(wx, wave){
   wx.fillStyle = "#000"; wx.fillRect(0, 0, wave.width, wave.height);
   wx.strokeStyle = "#333"; wx.beginPath();
@@ -620,13 +620,56 @@ $$("btnPpg").addEventListener("click", function(){
     $$("btnPpg").textContent = "Stop Pulse Scan";
     $$("ppgBpm").innerHTML = "-- <small>BPM</small>";
     st.innerHTML = "<b>Cover the rear camera lens completely with your fingertip</b> — flash too — and hold still. Reading takes about 15 seconds.";
-    ppgSamples = []; ppgBeats = []; ppgLastPeak = 0; ppgStart = Date.now();
+    ppgSamples = []; ppgBeats = []; ppgLastPeak = 0; ppgLastFft = 0; ppgFftBpm = null; ppgStart = Date.now();
     scanSound();
     ppgLoop();
   }).catch(function(){
     st.innerHTML = "<b>Camera permission declined</b> — or another panel is holding the camera. Close the viewfinder and the light camera-estimate first.";
   });
 });
+function estimateBpmFFT(){
+  // Full-signal frequency analysis over the last 10 s — robust against
+  // individual missed or extra peaks, which is where simple beat-counting drifts.
+  var now = performance.now();
+  var dur = 10000, fs = 30, N = 300;
+  if(ppgSamples.length < 90) return null;
+  if(now - ppgSamples[0].t < 8000) return null;
+  var vals = [], idx = 0, i, j;
+  for(i = 0; i < N; i++){
+    var t = now - dur + (i + 0.5) * (dur / N);
+    while(idx < ppgSamples.length - 2 && ppgSamples[idx + 1].t < t) idx++;
+    var a = ppgSamples[idx], b = ppgSamples[idx + 1] || a;
+    var span = (b.t - a.t) || 1;
+    var f = Math.min(1, Math.max(0, (t - a.t) / span));
+    vals.push(a.v + (b.v - a.v) * f);
+  }
+  var sx = 0, sxx = 0, sy = 0, sxy = 0;
+  for(j = 0; j < N; j++){ sx += j; sxx += j*j; sy += vals[j]; sxy += j*vals[j]; }
+  var denom = (N * sxx - sx * sx) || 1;
+  var slope = (N * sxy - sx * sy) / denom;
+  var icept = (sy - slope * sx) / N;
+  for(j = 0; j < N; j++) vals[j] = vals[j] - (icept + slope * j);
+  var mags = [], best = -1, bestF = 0;
+  for(var fr = 0.6; fr <= 3.0; fr += 0.01){
+    var re = 0, im = 0;
+    for(var k = 0; k < N; k++){
+      var ang = 2 * Math.PI * fr * k / fs;
+      re += vals[k] * Math.cos(ang);
+      im -= vals[k] * Math.sin(ang);
+    }
+    var mag = re*re + im*im;
+    mags.push({f: fr, m: mag});
+    if(mag > best){ best = mag; bestF = fr; }
+  }
+  // Harmonic guard: if half the winning frequency carries most of the power,
+  // the true rate is the lower one (pulse waveforms throw strong 2nd harmonics).
+  if(bestF / 2 >= 0.6){
+    for(var m = 0; m < mags.length; m++){
+      if(Math.abs(mags[m].f - bestF/2) < 0.02 && mags[m].m >= best * 0.55){ bestF = bestF / 2; break; }
+    }
+  }
+  return Math.round(bestF * 60);
+}
 function ppgLoop(){
   var v = $$("ppgVideo");
   var cv = document.createElement("canvas"); cv.width = 40; cv.height = 30;
@@ -652,7 +695,7 @@ function ppgLoop(){
     }
     ppgSamples.push({t: now, v: rMean});
     while(ppgSamples.length && now - ppgSamples[0].t > 12000) ppgSamples.shift();
-    var win = ppgSamples.filter(function(s){ return now - s.t <= 1000; });
+    var win = ppgSamples.filter(function(s){ return now - s.t <= 600; });
     var avg = win.reduce(function(a, s){ return a + s.v; }, 0) / (win.length || 1);
     var cur = ppgSamples[ppgSamples.length - 1];
     cur.sig = rMean - avg;
@@ -671,14 +714,22 @@ function ppgLoop(){
         }
       }
     }
+    var beatBpm = null;
     if(ppgBeats.length >= 3){
       var sorted = ppgBeats.slice().sort(function(a, b){ return a - b; });
       var med = sorted[Math.floor(sorted.length/2)];
-      var bpm = Math.round(60000 / med);
-      if(bpm >= 35 && bpm <= 210){
-        $$("ppgBpm").innerHTML = bpm + " <small>BPM</small>";
-        st.innerHTML = "<b>Reading…</b> hold still, fingertip flat over the lens.";
-      }
+      var cand = Math.round(60000 / med);
+      if(cand >= 35 && cand <= 210) beatBpm = cand;
+    }
+    if(now - ppgLastFft > 500){
+      ppgLastFft = now;
+      var fb = estimateBpmFFT();
+      if(fb && fb >= 40 && fb <= 180) ppgFftBpm = fb;
+    }
+    var showBpm = ppgFftBpm || beatBpm;
+    if(showBpm){
+      $$("ppgBpm").innerHTML = showBpm + " <small>BPM</small>";
+      st.innerHTML = "<b>Reading…</b> hold still, fingertip flat over the lens.";
     }
     drawWave(wx, wave);
   }
