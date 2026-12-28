@@ -1,0 +1,533 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Tricorder</title>
+<meta name="theme-color" content="#000000">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+  :root{
+    --orange:#FF9900; --tan:#FFCC99; --lilac:#CC99CC; --peri:#9999FF;
+    --blue:#9999CC; --red:#FF6666; --darkred:#CC4444; --yellow:#FFFF99;
+    --pale:#FFCC66; --bg:#000; --panel:#0a0a0a; --txt:#FFCC99;
+  }
+  *{box-sizing:border-box; margin:0; padding:0; -webkit-tap-highlight-color:transparent;}
+  html,body{background:var(--bg); color:var(--txt);
+    font-family:"Arial Narrow","Helvetica Neue Condensed","Roboto Condensed",Arial,sans-serif;
+    text-transform:uppercase; letter-spacing:.06em;}
+  body{max-width:560px; margin:0 auto; padding:10px 10px 26px;}
+
+  /* ---------- LCARS frame ---------- */
+  .lcars-top{display:flex; align-items:stretch; gap:6px; margin-bottom:6px;}
+  .elbow{flex:0 0 92px; background:var(--orange); border-radius:0 0 0 44px; min-height:64px;
+    display:flex; align-items:flex-end; padding:6px 10px; color:#000; font-weight:700; font-size:11px;}
+  .top-bars{flex:1; display:flex; flex-direction:column; gap:6px;}
+  .bar-row{display:flex; gap:6px; height:29px;}
+  .bar{border-radius:0 14px 14px 0; display:flex; align-items:center; padding:0 12px;
+    color:#000; font-weight:700; font-size:13px; white-space:nowrap; overflow:hidden;}
+  .bar.right-cap{border-radius:14px 0 0 14px; justify-content:flex-end;}
+  .grow{flex:1;}
+  .title-big{font-size:30px; font-weight:700; color:var(--orange); letter-spacing:.18em; line-height:1;}
+  .subtitle{font-size:11px; color:var(--lilac); margin:2px 0 10px 2px;}
+  .stardate{font-size:12px; color:var(--peri); text-align:right;}
+
+  .rail{display:flex; gap:6px; margin:8px 0 12px;}
+  .rail .seg{height:16px; border-radius:8px; flex:1;}
+  .rail .seg:first-child{border-radius:8px 8px 8px 0;}
+  .rail .seg:last-child{border-radius:8px 0 8px 8px;}
+
+  /* ---------- Panels ---------- */
+  .panel{margin-bottom:14px;}
+  .panel-head{display:flex; align-items:stretch; gap:6px; margin-bottom:6px;}
+  .ph-tab{flex:0 0 auto; border-radius:14px 0 0 14px; color:#000; font-weight:700;
+    font-size:14px; padding:6px 14px 6px 16px; display:flex; align-items:center;}
+  .ph-line{flex:1; border-radius:0 14px 14px 0; opacity:.92;}
+  .panel-body{background:var(--panel); border:1px solid #222; border-left:none;
+    border-radius:0 10px 10px 0; padding:10px 12px;}
+  .readouts{display:grid; grid-template-columns:1fr 1fr; gap:6px 14px;}
+  .ro label{display:block; font-size:10px; color:var(--lilac); letter-spacing:.14em;}
+  .ro .val{font-size:22px; font-weight:700; color:var(--tan); font-variant-numeric:tabular-nums; line-height:1.15;}
+  .ro .val small{font-size:11px; color:var(--peri); font-weight:400;}
+  .ro.wide{grid-column:1 / -1;}
+  .status{font-size:11px; color:var(--blue); margin-top:8px; min-height:14px; text-transform:none; letter-spacing:.03em;}
+  .status b{color:var(--yellow); font-weight:700;}
+  canvas.spec{width:100%; height:64px; display:block; background:#000; border-radius:6px; margin-top:8px;}
+  .meterwrap{background:#1a1a1a; border-radius:7px; height:14px; overflow:hidden; margin-top:8px;}
+  .meter{height:100%; width:0%; background:linear-gradient(90deg,var(--peri),var(--orange),var(--red)); transition:width .12s linear;}
+
+  /* ---------- Buttons ---------- */
+  .btnrow{display:flex; gap:6px; flex-wrap:wrap; margin:10px 0 4px;}
+  button{font:inherit; text-transform:uppercase; letter-spacing:.08em; cursor:pointer;
+    border:none; color:#000; font-weight:700; font-size:13px;
+    padding:10px 18px; border-radius:16px 4px 16px 4px; background:var(--orange);}
+  button:active{filter:brightness(1.25);}
+  button.tan{background:var(--tan);} button.lilac{background:var(--lilac);}
+  button.peri{background:var(--peri);} button.red{background:var(--red);}
+  button.ghost{background:#222; color:var(--tan); border:1px solid #444;}
+  button:disabled{opacity:.45; cursor:default;}
+  .scan-btn{width:100%; font-size:17px; padding:14px; border-radius:20px 6px 20px 6px; margin:4px 0 12px;}
+
+  /* ---------- Camera ---------- */
+  .camwrap{position:relative; border-radius:8px; overflow:hidden; background:#000; display:none;}
+  .camwrap.on{display:block;}
+  .camwrap video{width:100%; display:block; min-height:200px; object-fit:cover;}
+  .camoverlay{position:absolute; inset:0; pointer-events:none;
+    background:
+      linear-gradient(transparent 49.6%, rgba(255,153,0,.5) 50%, transparent 50.4%),
+      linear-gradient(90deg, transparent 49.8%, rgba(255,153,0,.35) 50%, transparent 50.2%);}
+  .scanline{position:absolute; left:0; right:0; height:26px; top:-30px;
+    background:linear-gradient(180deg, transparent, rgba(255,153,0,.35), transparent);
+    animation:scan 2.6s linear infinite;}
+  @keyframes scan{0%{top:-30px}100%{top:105%}}
+  .camtag{position:absolute; top:6px; left:8px; font-size:10px; color:var(--orange); letter-spacing:.2em;}
+
+  footer{margin-top:18px; text-align:center; font-size:11px; color:#776655; text-transform:none; letter-spacing:.04em;}
+  .note{font-size:11px; color:#998877; text-transform:none; letter-spacing:.02em; margin-top:6px; line-height:1.5;}
+</style>
+</head>
+<body>
+
+<div class="lcars-top">
+  <div class="elbow">TR-590</div>
+  <div class="top-bars">
+    <div class="bar-row">
+      <div class="bar grow" style="background:var(--orange)">Science Tricorder</div>
+      <div class="bar" style="background:var(--tan); flex:0 0 64px"></div>
+    </div>
+    <div class="bar-row">
+      <div class="bar" style="background:var(--lilac); flex:0 0 110px">Sensors</div>
+      <div class="bar grow" style="background:var(--blue)"></div>
+      <div class="bar right-cap" style="background:var(--tan); flex:0 0 86px" id="clock">--:--</div>
+    </div>
+  </div>
+</div>
+
+<div class="title-big">TRICORDER</div>
+<div class="subtitle">United Federation of Planets &nbsp;•&nbsp; <span id="stardate">Stardate ----.-</span></div>
+
+<button class="scan-btn" id="btnScan">▶ &nbsp;Initiate Scan</button>
+
+<div class="rail">
+  <div class="seg" style="background:var(--orange)"></div>
+  <div class="seg" style="background:var(--tan)"></div>
+  <div class="seg" style="background:var(--lilac)"></div>
+  <div class="seg" style="background:var(--peri)"></div>
+  <div class="seg" style="background:var(--darkred)"></div>
+</div>
+
+<!-- EM FIELD -->
+<section class="panel">
+  <div class="panel-head"><div class="ph-tab" style="background:var(--orange)">EM Field</div><div class="ph-line" style="background:var(--orange)"></div></div>
+  <div class="panel-body">
+    <div class="readouts">
+      <div class="ro"><label>Field Strength</label><div class="val" id="magTotal">--.- <small>µT</small></div></div>
+      <div class="ro"><label>Heading (device)</label><div class="val" id="magHead">---°</div></div>
+      <div class="ro"><label>X Axis</label><div class="val" id="magX">--.-</div></div>
+      <div class="ro"><label>Y Axis</label><div class="val" id="magY">--.-</div></div>
+      <div class="ro"><label>Z Axis</label><div class="val" id="magZ">--.-</div></div>
+      <div class="ro"><label>Earth Baseline</label><div class="val">~45 <small>µT</small></div></div>
+    </div>
+    <div class="meterwrap"><div class="meter" id="magMeter"></div></div>
+    <div class="status" id="magStatus">Sensor standby. Readings well above ~65 µT mean a magnet, speaker, or live wiring is near.</div>
+  </div>
+</section>
+
+<!-- ACOUSTIC -->
+<section class="panel">
+  <div class="panel-head"><div class="ph-tab" style="background:var(--tan)">Acoustic</div><div class="ph-line" style="background:var(--tan)"></div></div>
+  <div class="panel-body">
+    <div class="readouts">
+      <div class="ro"><label>Level (relative)</label><div class="val" id="dbVal">-- <small>dB</small></div></div>
+      <div class="ro"><label>Peak Frequency</label><div class="val" id="freqVal">---- <small>Hz</small></div></div>
+    </div>
+    <canvas class="spec" id="specCanvas" width="520" height="64"></canvas>
+    <div class="status" id="micStatus">Microphone standby. Levels are relative to the mic, not a calibrated sound meter.</div>
+  </div>
+</section>
+
+<!-- LIGHT -->
+<section class="panel">
+  <div class="panel-head"><div class="ph-tab" style="background:var(--lilac)">Ambient Light</div><div class="ph-line" style="background:var(--lilac)"></div></div>
+  <div class="panel-body">
+    <div class="readouts">
+      <div class="ro"><label>Illuminance</label><div class="val" id="luxVal">---- <small>lux</small></div></div>
+      <div class="ro"><label>Conditions</label><div class="val" id="luxDesc" style="font-size:15px; padding-top:5px;">—</div></div>
+    </div>
+    <div class="status" id="luxStatus">Sensor standby. Reference: moonlight ~0.1 lux • living room ~50 • office ~500 • daylight 10,000+.</div>
+  </div>
+</section>
+
+<!-- MOTION -->
+<section class="panel">
+  <div class="panel-head"><div class="ph-tab" style="background:var(--peri)">Motion / Attitude</div><div class="ph-line" style="background:var(--peri)"></div></div>
+  <div class="panel-body">
+    <div class="readouts">
+      <div class="ro"><label>Compass</label><div class="val" id="oriHead">---°</div></div>
+      <div class="ro"><label>Accel (total)</label><div class="val" id="accVal">--.- <small>m/s²</small></div></div>
+      <div class="ro"><label>Tilt F/B</label><div class="val" id="tiltFB">---°</div></div>
+      <div class="ro"><label>Tilt L/R</label><div class="val" id="tiltLR">---°</div></div>
+    </div>
+    <div class="status" id="motStatus">Sensors standby. At rest, acceleration reads ~9.8 m/s² — that's gravity, the original inertial dampener problem.</div>
+  </div>
+</section>
+
+<!-- GEO -->
+<section class="panel">
+  <div class="panel-head"><div class="ph-tab" style="background:var(--pale)">Planetary Position</div><div class="ph-line" style="background:var(--pale)"></div></div>
+  <div class="panel-body">
+    <div class="readouts">
+      <div class="ro wide"><label>Coordinates</label><div class="val" id="geoLat" style="font-size:17px;">--.------, ---.------</div></div>
+      <div class="ro"><label>Altitude</label><div class="val" id="geoAlt">--- <small>m</small></div></div>
+      <div class="ro"><label>Velocity</label><div class="val" id="geoSpd">--.- <small>m/s</small></div></div>
+      <div class="ro"><label>Accuracy</label><div class="val" id="geoAcc">--- <small>m</small></div></div>
+      <div class="ro"><label>Heading</label><div class="val" id="geoHead">---°</div></div>
+    </div>
+    <div class="status" id="geoStatus">Orbital positioning standby — starts with Initiate Scan.</div>
+  </div>
+</section>
+
+<!-- VISUAL -->
+<section class="panel">
+  <div class="panel-head"><div class="ph-tab" style="background:var(--red)">Visual Scan</div><div class="ph-line" style="background:var(--red)"></div></div>
+  <div class="panel-body">
+    <div class="camwrap" id="camWrap">
+      <video id="camVideo" autoplay playsinline muted></video>
+      <div class="camoverlay"></div><div class="scanline"></div>
+      <div class="camtag">● VISUAL FEED — LIVE</div>
+    </div>
+    <div class="btnrow">
+      <button class="red" id="btnCam">Open Viewfinder</button>
+      <button class="ghost" id="btnCamStop" disabled>Close</button>
+    </div>
+    <div class="status" id="camStatus">Viewfinder closed.</div>
+  </div>
+</section>
+
+<!-- NFC -->
+<section class="panel">
+  <div class="panel-head"><div class="ph-tab" style="background:var(--blue)">Proximity Scan</div><div class="ph-line" style="background:var(--blue)"></div></div>
+  <div class="panel-body">
+    <div class="readouts">
+      <div class="ro wide"><label>Tag ID</label><div class="val" id="nfcId" style="font-size:16px;">—</div></div>
+      <div class="ro wide"><label>Records</label><div class="val" id="nfcRec" style="font-size:14px;">—</div></div>
+    </div>
+    <div class="btnrow"><button class="peri" id="btnNfc">Scan NFC Tag</button></div>
+    <div class="status" id="nfcStatus">Hold a tag, card, or sticker against the back of the phone after tapping scan.</div>
+  </div>
+</section>
+
+<!-- DEVICE -->
+<section class="panel">
+  <div class="panel-head"><div class="ph-tab" style="background:var(--tan)">Unit Status</div><div class="ph-line" style="background:var(--tan)"></div></div>
+  <div class="panel-body">
+    <div class="readouts">
+      <div class="ro"><label>Power Cell</label><div class="val" id="batVal">--%</div></div>
+      <div class="ro"><label>Charging</label><div class="val" id="batChg" style="font-size:15px; padding-top:5px;">—</div></div>
+      <div class="ro"><label>Network</label><div class="val" id="netVal" style="font-size:15px; padding-top:5px;">—</div></div>
+      <div class="ro"><label>Subspace Audio</label><div class="val" style="font-size:15px; padding-top:5px;" id="sndVal">On</div></div>
+    </div>
+    <div class="btnrow"><button class="ghost" id="btnSound">Sound: On</button></div>
+    <div class="note">This tricorder reads the sensors this handset actually carries. It has no ambient temperature sensor and no medical scanner — any reading shown here is a real sensor value, not a simulation.</div>
+  </div>
+</section>
+
+<footer>© 2026 @Aeiries™ — All rights reserved.</footer>
+
+<script>
+"use strict";
+var $ = function(id){ return document.getElementById(id); };
+var scanning = false, soundOn = true, actx = null;
+
+/* ---------- clock + stardate ---------- */
+function pad(n){ return (n<10?"0":"")+n; }
+function tickClock(){
+  var d = new Date();
+  $("clock").textContent = pad(d.getHours())+":"+pad(d.getMinutes());
+  // TNG-style stardate: [year]xxx.xx — purely decorative, computed from the date
+  var start = new Date(d.getFullYear(),0,0);
+  var day = Math.floor((d - start)/864e5);
+  var frac = ((d.getHours()*60 + d.getMinutes())/1440).toFixed(2).slice(2);
+  var sd = (d.getFullYear() + 100) + (day<100 ? (day<10?"00":"0") : "") + day + "." + frac;
+  $("stardate").textContent = "Stardate " + sd;
+}
+tickClock(); setInterval(tickClock, 20000);
+
+/* ---------- chirps ---------- */
+function chirp(f1, f2, dur){
+  if(!soundOn) return;
+  try{
+    if(!actx) actx = new (window.AudioContext||window.webkitAudioContext)();
+    if(actx.state === "suspended") actx.resume();
+    var t = actx.currentTime;
+    var o = actx.createOscillator(), g = actx.createGain();
+    o.type = "sine";
+    o.frequency.setValueAtTime(f1, t);
+    o.frequency.exponentialRampToValueAtTime(f2, t + dur);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.06, t + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g); g.connect(actx.destination);
+    o.start(t); o.stop(t + dur + 0.05);
+  }catch(e){/* audio is decoration only */}
+}
+function blip(){ chirp(1150, 1560, 0.09); }
+function scanSound(){ chirp(880, 1320, 0.14); setTimeout(function(){ chirp(1320, 1760, 0.12); }, 130); }
+
+$("btnSound").addEventListener("click", function(){
+  soundOn = !soundOn;
+  this.textContent = "Sound: " + (soundOn ? "On" : "Off");
+  $("sndVal").textContent = soundOn ? "On" : "Off";
+  if(soundOn) blip();
+});
+
+/* ---------- master scan ---------- */
+$("btnScan").addEventListener("click", function(){
+  if(scanning) return;
+  scanning = true;
+  this.disabled = true;
+  this.textContent = "◉ Scanning…";
+  scanSound();
+  startMag(); startLux(); startMotion(); startMic(); startGeo();
+});
+
+/* ---------- magnetometer ---------- */
+function startMag(){
+  var st = $("magStatus");
+  if(!("Magnetometer" in window)){
+    st.innerHTML = "<b>Not available:</b> this browser does not expose the magnetometer. Chrome on Android normally does — check the site is on HTTPS.";
+    return;
+  }
+  try{
+    var mag = new Magnetometer({frequency: 8});
+    mag.addEventListener("reading", function(){
+      var x = mag.x||0, y = mag.y||0, z = mag.z||0;
+      var tot = Math.sqrt(x*x + y*y + z*z);
+      $("magTotal").innerHTML = tot.toFixed(1) + " <small>µT</small>";
+      $("magX").textContent = x.toFixed(1);
+      $("magY").textContent = y.toFixed(1);
+      $("magZ").textContent = z.toFixed(1);
+      var h = Math.atan2(y, x) * 180/Math.PI;
+      if(h < 0) h += 360;
+      $("magHead").textContent = h.toFixed(0) + "°";
+      $("magMeter").style.width = Math.min(100, tot/1.5) + "%";
+    });
+    mag.addEventListener("error", function(e){
+      st.innerHTML = "<b>Magnetometer blocked:</b> " + (e.error && e.error.name ? e.error.name : "permission denied") + " — sensor permission may be off for this site.";
+    });
+    mag.start();
+    st.textContent = "Magnetometer live. Sweep the phone near an object to watch the field change.";
+  }catch(e){
+    st.innerHTML = "<b>Magnetometer failed to start.</b>";
+  }
+}
+
+/* ---------- ambient light ---------- */
+function luxWords(l){
+  if(l < 1) return "Dark";
+  if(l < 30) return "Dim";
+  if(l < 200) return "Living light";
+  if(l < 1000) return "Office bright";
+  if(l < 10000) return "Overcast day";
+  return "Full daylight";
+}
+function startLux(){
+  var st = $("luxStatus");
+  if(!("AmbientLightSensor" in window)){
+    st.innerHTML = "<b>Not exposed:</b> Chrome is not offering the light sensor on this device/build. The sensor exists — the browser gate is closed.";
+    return;
+  }
+  try{
+    var als = new AmbientLightSensor();
+    als.addEventListener("reading", function(){
+      var l = als.illuminance || 0;
+      $("luxVal").innerHTML = Math.round(l) + " <small>lux</small>";
+      $("luxDesc").textContent = luxWords(l);
+    });
+    als.addEventListener("error", function(e){
+      st.innerHTML = "<b>Light sensor blocked:</b> " + (e.error && e.error.name ? e.error.name : "error");
+    });
+    als.start();
+    st.textContent = "Light sensor live.";
+  }catch(e){ st.innerHTML = "<b>Light sensor failed to start.</b>"; }
+}
+
+/* ---------- motion / orientation ---------- */
+function startMotion(){
+  var st = $("motStatus");
+  function attach(){
+    window.addEventListener("devicemotion", function(ev){
+      var a = ev.accelerationIncludingGravity;
+      if(!a) return;
+      var tot = Math.sqrt((a.x||0)*(a.x||0) + (a.y||0)*(a.y||0) + (a.z||0)*(a.z||0));
+      $("accVal").innerHTML = tot.toFixed(1) + " <small>m/s²</small>";
+    });
+    window.addEventListener("deviceorientation", function(ev){
+      if(ev.alpha === null) return;
+      var h = 360 - ev.alpha; if(h >= 360) h -= 360;
+      $("oriHead").textContent = h.toFixed(0) + "°";
+      $("tiltFB").textContent = (ev.beta||0).toFixed(0) + "°";
+      $("tiltLR").textContent = (ev.gamma||0).toFixed(0) + "°";
+    });
+    st.textContent = "Motion sensors live. Lay the phone flat and the compass heading is most accurate.";
+  }
+  if(typeof DeviceOrientationEvent !== "undefined" && typeof DeviceOrientationEvent.requestPermission === "function"){
+    DeviceOrientationEvent.requestPermission().then(function(r){
+      if(r === "granted") attach(); else st.innerHTML = "<b>Motion permission declined.</b>";
+    }).catch(function(){ st.innerHTML = "<b>Motion permission failed.</b>"; });
+  } else {
+    attach();
+  }
+}
+
+/* ---------- microphone / spectrum ---------- */
+var micStream = null;
+function startMic(){
+  var st = $("micStatus");
+  if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){
+    st.innerHTML = "<b>Microphone API unavailable in this browser.</b>"; return;
+  }
+  navigator.mediaDevices.getUserMedia({audio: true}).then(function(stream){
+    micStream = stream;
+    var ac = actx || (actx = new (window.AudioContext||window.webkitAudioContext)());
+    var src = ac.createMediaStreamSource(stream);
+    var an = ac.createAnalyser();
+    an.fftSize = 2048;
+    src.connect(an);
+    var buf = new Uint8Array(an.frequencyBinCount);
+    var cv = $("specCanvas"), cx = cv.getContext("2d");
+    var colors = ["#9999FF","#CC99CC","#FF9900","#FFCC99","#FF6666"];
+    st.textContent = "Microphone live. Nothing is recorded or sent anywhere — analysis happens on this device.";
+    (function draw(){
+      requestAnimationFrame(draw);
+      an.getByteFrequencyData(buf);
+      var sum = 0;
+      for(var i=0;i<buf.length;i++) sum += buf[i]*buf[i];
+      var rms = Math.sqrt(sum/buf.length)/255;
+      var db = rms > 0 ? (20*Math.log10(rms)).toFixed(1) : "-∞";
+      $("dbVal").innerHTML = db + " <small>dB</small>";
+      var maxI = 0, maxV = 0;
+      for(var j=0;j<buf.length;j++){ if(buf[j] > maxV){ maxV = buf[j]; maxI = j; } }
+      var hz = Math.round(maxI * ac.sampleRate / an.fftSize);
+      $("freqVal").innerHTML = hz + " <small>Hz</small>";
+      cx.fillStyle = "#000"; cx.fillRect(0,0,cv.width,cv.height);
+      var bars = 40, bw = cv.width/bars;
+      for(var b=0;b<bars;b++){
+        var v = buf[Math.floor(b*buf.length/bars/1.6)]/255;
+        cx.fillStyle = colors[Math.min(4, Math.floor(v*5))];
+        cx.fillRect(b*bw+1, cv.height - v*cv.height, bw-2, v*cv.height);
+      }
+    })();
+  }).catch(function(){
+    st.innerHTML = "<b>Microphone permission declined.</b> Tap Initiate Scan again after allowing it in site settings.";
+    scanning = false;
+    var b = $("btnScan"); b.disabled = false; b.textContent = "▶  Initiate Scan";
+  });
+}
+</script>
+
+<script>
+"use strict";
+var $$ = function(id){ return document.getElementById(id); };
+
+/* ---------- geolocation ---------- */
+function startGeo(){
+  var st = $$("geoStatus");
+  if(!("geolocation" in navigator)){ st.innerHTML = "<b>No geolocation in this browser.</b>"; return; }
+  navigator.geolocation.watchPosition(function(p){
+    var c = p.coords;
+    $$("geoLat").textContent = c.latitude.toFixed(6) + ", " + c.longitude.toFixed(6);
+    $$("geoAlt").innerHTML = (c.altitude !== null ? c.altitude.toFixed(0) : "---") + " <small>m</small>";
+    $$("geoSpd").innerHTML = (c.speed !== null ? c.speed.toFixed(1) : "--.-") + " <small>m/s</small>";
+    $$("geoAcc").innerHTML = c.accuracy.toFixed(0) + " <small>m</small>";
+    $$("geoHead").textContent = (c.heading !== null && !isNaN(c.heading)) ? c.heading.toFixed(0) + "°" : "---°";
+    st.textContent = "Position lock acquired. Readings update as you move.";
+  }, function(err){
+    st.innerHTML = "<b>Position unavailable:</b> " + err.message;
+  }, {enableHighAccuracy: true, maximumAge: 2000});
+}
+
+/* ---------- camera ---------- */
+var camStream = null;
+$$("btnCam").addEventListener("click", function(){
+  blip();
+  if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){
+    $$("camStatus").innerHTML = "<b>Camera API unavailable in this browser.</b>"; return;
+  }
+  navigator.mediaDevices.getUserMedia({video: {facingMode: "environment"}}).then(function(stream){
+    camStream = stream;
+    var v = $$("camVideo");
+    v.srcObject = stream;
+    $$("camWrap").classList.add("on");
+    $$("btnCamStop").disabled = false;
+    $$("camStatus").textContent = "Viewfinder live — rear camera. Visual analysis overlay active (display only).";
+    scanSound();
+  }).catch(function(){
+    $$("camStatus").innerHTML = "<b>Camera permission declined.</b>";
+  });
+});
+$$("btnCamStop").addEventListener("click", function(){
+  blip();
+  if(camStream){ camStream.getTracks().forEach(function(t){ t.stop(); }); camStream = null; }
+  $$("camWrap").classList.remove("on");
+  this.disabled = true;
+  $$("camStatus").textContent = "Viewfinder closed.";
+});
+
+/* ---------- NFC ---------- */
+$$("btnNfc").addEventListener("click", function(){
+  blip();
+  var st = $$("nfcStatus");
+  if(!("NDEFReader" in window)){
+    st.innerHTML = "<b>Web NFC not available:</b> needs Chrome on Android with NFC switched on.";
+    return;
+  }
+  var reader = new NDEFReader();
+  reader.scan().then(function(){
+    st.innerHTML = "<b>Scanning…</b> hold a tag or card against the back of the phone.";
+    reader.onreading = function(ev){
+      $$("nfcId").textContent = ev.serialNumber || "(no serial)";
+      var parts = [];
+      ev.message.records.forEach(function(r){ parts.push(r.recordType); });
+      $$("nfcRec").textContent = parts.length ? parts.join(" • ") : "(empty tag)";
+      st.textContent = "Tag read. Scan stays armed — bring another tag near to read it.";
+      scanSound();
+    };
+    reader.onreadingerror = function(){ st.innerHTML = "<b>Tag detected but could not be read.</b>"; };
+  }).catch(function(){
+    st.innerHTML = "<b>NFC scan failed</b> — check NFC is on in phone settings.";
+  });
+});
+
+/* ---------- battery + network ---------- */
+if(navigator.getBattery){
+  navigator.getBattery().then(function(b){
+    function upd(){
+      $$("batVal").textContent = Math.round(b.level*100) + "%";
+      $$("batChg").textContent = b.charging ? "Charging" : "On battery";
+    }
+    upd();
+    b.addEventListener("levelchange", upd);
+    b.addEventListener("chargingchange", upd);
+  });
+}
+function netUpd(){
+  var c = navigator.connection;
+  $$("netVal").textContent = c ? ((c.effectiveType || "online").toUpperCase() + (navigator.onLine ? "" : " / offline")) : (navigator.onLine ? "Online" : "Offline");
+}
+netUpd();
+if(navigator.connection) navigator.connection.addEventListener("change", netUpd);
+window.addEventListener("online", netUpd);
+window.addEventListener("offline", netUpd);
+
+/* ---------- service worker ---------- */
+if("serviceWorker" in navigator){
+  window.addEventListener("load", function(){
+    navigator.serviceWorker.register("sw.js").catch(function(){});
+  });
+}
+</script>
+</body>
+</html>
