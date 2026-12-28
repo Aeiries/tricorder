@@ -10,12 +10,13 @@
 <link rel="apple-touch-icon" href="icon-192.png">
 <style>
   :root{
-    --orange:#FF9900; --tan:#FFCC99; --lilac:#CC99CC; --peri:#9999FF;
-    --blue:#9999CC; --red:#FF6666; --darkred:#CC4444; --yellow:#FFFF99;
-    --pale:#FFCC66; --bg:#000; --panel:#0a0a0a; --txt:#FFCC99;
+    --orange:#FF9E45; --tan:#FFC79A; --lilac:#B18CFF; --peri:#57C7FF;
+    --blue:#7D9BFF; --red:#FF6B81; --darkred:#E14B64; --yellow:#FFE066;
+    --pale:#FFC44D; --bg:#04060C; --panel:#0B101D; --txt:#FFD9A8;
   }
   *{box-sizing:border-box; margin:0; padding:0; -webkit-tap-highlight-color:transparent;}
-  html,body{background:var(--bg); color:var(--txt);
+  html,body{background:var(--bg); color:var(--txt);}
+  body{background:radial-gradient(120% 60% at 50% -10%, #101A33 0%, #04060C 55%) fixed, #04060C;
     font-family:"Arial Narrow","Helvetica Neue Condensed","Roboto Condensed",Arial,sans-serif;
     text-transform:uppercase; letter-spacing:.06em;}
   body{max-width:560px; margin:0 auto; padding:10px 10px 26px;}
@@ -45,8 +46,8 @@
   .ph-tab{flex:0 0 auto; border-radius:14px 0 0 14px; color:#000; font-weight:700;
     font-size:14px; padding:6px 14px 6px 16px; display:flex; align-items:center;}
   .ph-line{flex:1; border-radius:0 14px 14px 0; opacity:.92;}
-  .panel-body{background:var(--panel); border:1px solid #222; border-left:none;
-    border-radius:0 10px 10px 0; padding:10px 12px;}
+  .panel-body{background:linear-gradient(180deg, #0D1424, var(--panel)); border:1px solid #232C47; border-left:none;
+    border-radius:0 10px 10px 0; padding:10px 12px; box-shadow:0 2px 14px rgba(0,0,0,.45);}
   .readouts{display:grid; grid-template-columns:1fr 1fr; gap:6px 14px;}
   .ro label{display:block; font-size:10px; color:var(--lilac); letter-spacing:.14em;}
   .ro .val{font-size:22px; font-weight:700; color:var(--tan); font-variant-numeric:tabular-nums; line-height:1.15;}
@@ -56,7 +57,7 @@
   .status b{color:var(--yellow); font-weight:700;}
   canvas.spec{width:100%; height:64px; display:block; background:#000; border-radius:6px; margin-top:8px;}
   canvas.spec.wave{height:76px;}
-  .meterwrap{background:#1a1a1a; border-radius:7px; height:14px; overflow:hidden; margin-top:8px;}
+  .meterwrap{background:#141B2E; border-radius:7px; height:14px; overflow:hidden; margin-top:8px;}
   .meter{height:100%; width:0%; background:linear-gradient(90deg,var(--peri),var(--orange),var(--red)); transition:width .12s linear;}
 
   /* ---------- Buttons ---------- */
@@ -67,7 +68,7 @@
   button:active{filter:brightness(1.25);}
   button.tan{background:var(--tan);} button.lilac{background:var(--lilac);}
   button.peri{background:var(--peri);} button.red{background:var(--red);}
-  button.ghost{background:#222; color:var(--tan); border:1px solid #444;}
+  button.ghost{background:#141B2E; color:var(--tan); border:1px solid #2A3554;}
   button:disabled{opacity:.45; cursor:default;}
   .scan-btn{width:100%; font-size:17px; padding:14px; border-radius:20px 6px 20px 6px; margin:4px 0 12px;}
 
@@ -84,6 +85,14 @@
     animation:scan 2.6s linear infinite;}
   @keyframes scan{0%{top:-30px}100%{top:105%}}
   .camtag{position:absolute; top:6px; left:8px; font-size:10px; color:var(--orange); letter-spacing:.2em;}
+
+  /* modern sheen: soft top-light gradient + glow on every LCARS color block */
+  .bar, .ph-tab, .elbow, .rail .seg, button{
+    background-image:linear-gradient(180deg, rgba(255,255,255,.22), rgba(255,255,255,0) 55%, rgba(0,0,0,.16));
+  }
+  .ph-tab{box-shadow:0 0 12px rgba(87,199,255,.12);}
+  button{box-shadow:0 3px 12px rgba(0,0,0,.5);}
+  .title-big{text-shadow:0 0 18px rgba(255,158,69,.35);}
 
   footer{margin-top:18px; text-align:center; font-size:11px; color:#776655; text-transform:none; letter-spacing:.04em;}
   .note{font-size:11px; color:#998877; text-transform:none; letter-spacing:.02em; margin-top:6px; line-height:1.5;}
@@ -210,7 +219,7 @@
 
 <!-- MEDICAL -->
 <section class="panel">
-  <div class="panel-head"><div class="ph-tab" style="background:#FF9999">Medical — Pulse</div><div class="ph-line" style="background:#FF9999"></div></div>
+  <div class="panel-head"><div class="ph-tab" style="background:#FF8FA3">Medical — Pulse</div><div class="ph-line" style="background:#FF8FA3"></div></div>
   <div class="panel-body">
     <div class="readouts">
       <div class="ro"><label>Heart Rate (camera)</label><div class="val" id="ppgBpm">-- <small>BPM</small></div></div>
@@ -221,7 +230,7 @@
       <div class="camtag">● PULSE SCAN — FINGERTIP ON LENS</div>
     </div>
     <canvas class="spec wave" id="ppgWave" width="520" height="76"></canvas>
-    <div class="btnrow"><button id="btnPpg" style="background:#FF9999">Start Pulse Scan</button></div>
+    <div class="btnrow"><button id="btnPpg" style="background:#FF8FA3">Start Pulse Scan</button></div>
     <div class="status" id="ppgStatus">Press your fingertip over the rear camera and flash, then start the scan and hold still for about 15 seconds.</div>
     <div class="note">Estimate only — not a medical device. Your Galaxy Watch8 measures heart rate properly; this is the tricorder version of the same trick.</div>
   </div>
@@ -585,7 +594,7 @@ function drawWave(wx, wave){
   if(pts.length < 2) return;
   var maxAbs = 0.5;
   pts.forEach(function(s){ if(Math.abs(s.sig) > maxAbs) maxAbs = Math.abs(s.sig); });
-  wx.strokeStyle = "#FF9999"; wx.lineWidth = 2; wx.beginPath();
+  wx.strokeStyle = "#FF8FA3"; wx.lineWidth = 2; wx.beginPath();
   pts.forEach(function(s, i){
     var x = (1 - (now - s.t)/6000) * wave.width;
     var y = wave.height/2 - (s.sig / maxAbs) * (wave.height/2 - 6);

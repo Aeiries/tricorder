@@ -1,8 +1,8 @@
-/* Tricorder service worker — cache "tricorder-v5"
+/* Tricorder service worker — cache "tricorder-v6"
    Network-first for navigations/HTML so updates arrive automatically.
    Cache-first for icons and the manifest. */
 
-var CACHE = "tricorder-v5";
+var CACHE = "tricorder-v6";
 
 var CORE = ["./", "./index.html", "./manifest.json", "./icon-192.png", "./icon-512.png"];
 
