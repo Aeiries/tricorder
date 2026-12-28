@@ -256,11 +256,11 @@
     <div class="readouts">
       <div class="ro"><label>Power Cell</label><div class="val" id="batVal">--%</div></div>
       <div class="ro"><label>Charging</label><div class="val" id="batChg" style="font-size:15px; padding-top:5px;">—</div></div>
-      <div class="ro"><label>Network</label><div class="val" id="netVal" style="font-size:15px; padding-top:5px;">—</div></div>
+      <div class="ro"><label>Link Class</label><div class="val" id="netVal" style="font-size:15px; padding-top:5px;">—</div></div>
       <div class="ro"><label>Subspace Audio</label><div class="val" style="font-size:15px; padding-top:5px;" id="sndVal">On</div></div>
     </div>
     <div class="btnrow"><button class="ghost" id="btnSound">Sound: On</button></div>
-    <div class="note">This tricorder reads the sensors this handset actually carries. It has no ambient temperature sensor and no medical scanner — any reading shown here is a real sensor value, not a simulation.</div>
+    <div class="note">This tricorder reads the sensors this handset actually carries. It has no ambient temperature sensor and no medical scanner — any reading shown here is a real sensor value, not a simulation. Link Class is the browser's speed estimate: web pages aren't allowed to see whether you're on Wi-Fi or cellular, or which Wi-Fi generation — Chrome reports speed class only, and "fast" tops out at 4G-class wording even on Wi-Fi 7.</div>
   </div>
 </section>
 
@@ -784,7 +784,16 @@ if(navigator.getBattery){
 }
 function netUpd(){
   var c = navigator.connection;
-  $$("netVal").textContent = c ? ((c.effectiveType || "online").toUpperCase() + (navigator.onLine ? "" : " / offline")) : (navigator.onLine ? "Online" : "Offline");
+  var el = $$("netVal");
+  if(!navigator.onLine){ el.textContent = "Offline"; return; }
+  if(c && c.effectiveType){
+    var names = {"slow-2g": "Very slow", "2g": "Slow", "3g": "Moderate", "4g": "Fast"};
+    var txt = names[c.effectiveType] || c.effectiveType.toUpperCase();
+    if(c.downlink) txt += " · ~" + c.downlink + " Mb/s est.";
+    el.textContent = txt;
+  } else {
+    el.textContent = "Online";
+  }
 }
 netUpd();
 if(navigator.connection) navigator.connection.addEventListener("change", netUpd);
