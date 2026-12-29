@@ -119,6 +119,8 @@
 <div class="subtitle">United Federation of Planets &nbsp;•&nbsp; <span id="stardate">Stardate ----.-</span></div>
 
 <button class="scan-btn" id="btnScan">▶ &nbsp;Initiate Scan</button>
+<button class="scan-btn" id="btnShare" style="background:var(--peri); font-size:14px; padding:11px;">⇪ &nbsp;Share Tricorder</button>
+<div class="status" id="shareStatus" style="text-align:center; margin:-4px 0 10px;"></div>
 
 <div class="rail">
   <div class="seg" style="background:var(--orange)"></div>
@@ -305,6 +307,30 @@ function chirp(f1, f2, dur){
 }
 function blip(){ chirp(1150, 1560, 0.09); }
 function scanSound(){ chirp(880, 1320, 0.14); setTimeout(function(){ chirp(1320, 1760, 0.12); }, 130); }
+
+/* ---------- share ---------- */
+$("btnShare").addEventListener("click", function(){
+  blip();
+  var shareData = {
+    title: "Tricorder",
+    text: "Check this out — a Star Trek tricorder that reads your phone's real sensors 🖖",
+    url: "https://aeiries.github.io/tricorder/"
+  };
+  var st = $("shareStatus");
+  if(navigator.share){
+    navigator.share(shareData).then(function(){
+      st.textContent = "Shared.";
+    }).catch(function(){ /* user closed the share sheet */ });
+  } else if(navigator.clipboard && navigator.clipboard.writeText){
+    navigator.clipboard.writeText(shareData.text + "\n" + shareData.url).then(function(){
+      st.innerHTML = "<b>Link copied</b> — paste it into any message to send it to a friend.";
+    }).catch(function(){
+      st.textContent = "Send a friend this link: " + shareData.url;
+    });
+  } else {
+    st.textContent = "Send a friend this link: " + shareData.url;
+  }
+});
 
 $("btnSound").addEventListener("click", function(){
   soundOn = !soundOn;
